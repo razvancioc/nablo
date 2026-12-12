@@ -6,7 +6,7 @@ Engineering worksheets on your Mac. Nablo opens, edits and saves `.mcdx` files i
 
 ## Use it
 
-- Website: (link added after deployment)
+- Website: https://razvancioc.github.io/nablo/
 - Offline backup: download [`nablo.html`](nablo.html) and open it in Safari, Chrome or Firefox. The whole app is that one file.
 
 ## Repository layout
