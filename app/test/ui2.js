@@ -1,0 +1,23 @@
+const { chromium } = require('playwright-core'); const fs = require('fs'), path = require('path');
+const K = path.join(__dirname, '../node_modules/katex/dist'), J = path.join(__dirname, '../node_modules/jszip/dist/jszip.min.js');
+(async () => {
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const ctx = await b.newContext({ viewport: { width: 1360, height: 860 }, acceptDownloads: true }); const p = await ctx.newPage();
+  const errs = []; p.on('pageerror', e => errs.push('PAGEERR ' + e.message)); p.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
+  await p.route('https://cdnjs.cloudflare.com/**', r => { const u = r.request().url(); const f = u.includes('jszip') ? J : path.join(K, u.split('/0.16.11/')[1]); fs.existsSync(f) ? r.fulfill({ path: f }) : r.abort(); });
+  await p.goto('file://' + path.join(__dirname, '../dist/index.html')); await p.waitForTimeout(600);
+  const sb = await (await p.$('#sheet')).boundingBox();
+  await p.mouse.click(sb.x + 420, sb.y + 330); await p.keyboard.type('M.t := T*2 = N*m'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
+  await p.mouse.click(sb.x + 420, sb.y + 420); await p.keyboard.type('"'); await p.keyboard.type('Nota: verifica si la incovoiere.');
+  await p.mouse.click(sb.x + 700, sb.y + 1000); await p.waitForTimeout(200);
+  const tx = await p.$$('.rg.text'); await tx[1].click(); await p.keyboard.press('End'); await p.keyboard.type(' Modificat.'); await p.mouse.click(sb.x + 700, sb.y + 1000); await p.waitForTimeout(200);
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(150); await p.keyboard.press('Control+Shift+z'); await p.waitForTimeout(150);
+  const ms = await p.$$('.rg.math'); const bb = await ms[0].boundingBox(); await p.mouse.move(bb.x + 10, bb.y + 8); await p.mouse.down(); await p.mouse.move(bb.x + 40, bb.y + 60, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(200);
+  await p.screenshot({ path: '/tmp/ui6.png' });
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.keyboard.press('Control+s')]);
+  await dl.saveAs('/tmp/saved.mcdx'); console.log('download', dl.suggestedFilename());
+  await p.setInputFiles('#fileIn', '/tmp/saved.mcdx'); await p.waitForTimeout(800);
+  console.log(await p.evaluate(() => [...document.querySelectorAll('.rg')].map(e => e.className.split(' ')[1] + ': ' + e.textContent.slice(0, 60)).join('\n')));
+  await p.screenshot({ path: '/tmp/ui7.png' });
+  console.log(errs.join('\n') || 'no errors'); await b.close();
+})();

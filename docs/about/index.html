@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nablo: despre și licențe</title>
+<style>
+body{margin:0;background:#F7F9FB;color:#17202B;font:17px/1.6 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+main{max-width:720px;margin:0 auto;padding:40px 24px 80px}
+html[data-l=ro] [lang=en],html[data-l=en] [lang=ro]{display:none}
+a{color:#1D5FD1} h1{font-size:36px;letter-spacing:-.015em;margin:24px 0 12px} h2{font-size:22px;margin:40px 0 8px}
+table{width:100%;border-collapse:collapse;background:#fff;box-shadow:0 0 0 1px #D3DBE3;border-radius:10px;overflow:hidden;font-size:15px}
+td,th{padding:10px 14px;border-bottom:1px solid #E2E8EE;text-align:left} th{color:#5B6875;font-size:13px}
+</style></head>
+<body><main>
+<a href="../"><span lang="ro">← Înapoi</span><span lang="en">← Back</span></a>
+<h1><span lang="ro">Despre Nablo</span><span lang="en">About Nablo</span></h1>
+<p lang="ro">Nablo este o aplicație independentă pentru foi de calcul inginerești, scrisă de la zero pentru utilizatorii de Mac. Tot calculul rulează în browserul tău: fișierele pe care le deschizi nu sunt trimise nicăieri.</p>
+<p lang="en">Nablo is an independent engineering worksheet app, written from scratch for Mac users. All calculation runs in your browser: the files you open are not sent anywhere.</p>
+<p lang="ro">Mathcad este marcă înregistrată a PTC Inc. Nablo nu este afiliat, sponsorizat sau aprobat de PTC. Formatul .mcdx este citit doar pentru compatibilitate, pe baza fișierelor create de utilizatori.</p>
+<p lang="en">Mathcad is a registered trademark of PTC Inc. Nablo is not affiliated with, sponsored or endorsed by PTC. The .mcdx format is read only for compatibility, based on files created by users.</p>
+<h2><span lang="ro">Ce se încarcă de pe internet</span><span lang="en">What loads from the internet</span></h2>
+<p lang="ro">Câteva biblioteci open source se descarcă de pe CDN-uri publice doar când sunt folosite (de exemplu Python sau exportul PDF).</p>
+<p lang="en">A few open-source libraries load from public CDNs only when used (for example Python or PDF export).</p>
+<h2><span lang="ro">Licențe</span><span lang="en">Licenses</span></h2>
+<table><tr><th lang="ro">Bibliotecă</th><th lang="en">Library</th><th lang="ro">Rol</th><th lang="en">Role</th><th lang="ro">Licență</th><th lang="en">License</th></tr>
+<tr><td>KaTeX</td><td><span lang="ro">afișarea formulelor</span><span lang="en">formula rendering</span></td><td>MIT</td></tr>
+<tr><td>JSZip</td><td><span lang="ro">citirea și scrierea .mcdx</span><span lang="en">reading and writing .mcdx</span></td><td>MIT</td></tr>
+<tr><td>SheetJS (xlsx)</td><td><span lang="ro">import și export Excel</span><span lang="en">Excel import and export</span></td><td>Apache 2.0</td></tr>
+<tr><td>jsPDF</td><td><span lang="ro">export PDF</span><span lang="en">PDF export</span></td><td>MIT</td></tr>
+<tr><td>nerdamer</td><td><span lang="ro">calcul simbolic</span><span lang="en">symbolic math</span></td><td>MIT</td></tr>
+<tr><td>Pyodide</td><td><span lang="ro">scripturi Python</span><span lang="en">Python scripts</span></td><td>MPL 2.0</td></tr>
+</table>
+</main>
+<script>(function(){var l;try{l=localStorage.getItem('calcul.lang')}catch(e){}if(!l)l=(navigator.language||'').toLowerCase().indexOf('ro')===0?'ro':'en';document.documentElement.dataset.l=l;document.documentElement.lang=l})();</script>
+</body></html>

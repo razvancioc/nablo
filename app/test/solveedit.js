@@ -1,0 +1,20 @@
+const fs=require('fs'),vm=require('vm'),path=require('path');
+const {DOMParser,XMLSerializer}=require('@xmldom/xmldom');
+globalThis.DOMParser=DOMParser;globalThis.XMLSerializer=XMLSerializer;globalThis.JSZip=require('jszip');globalThis.XLSX=require('xlsx');
+for(const f of ['core.js','mcdx.js']) vm.runInThisContext(fs.readFileSync(path.join(__dirname,'../src',f),'utf8'));
+(async()=>{
+ const doc=await MC.open(fs.readFileSync(process.argv[2])); MC.calculate(doc);
+ const sb=doc.regions.find(r=>r.kind==='solve');
+ const g=sb.solve.inner.find(x=>x.math&&MC.toText(x.math.ast).startsWith('d := '));
+ const sv=sb.solve.inner.find(x=>x.cat==='solver');
+ console.log('before', MC.toText(g.math.ast), MC.valueText(doc.vars.get('d')));
+ g.math.ast=MC.parse('d := 2 in'); g.dirty=true; g.math.touched=true; sb.dirty=true;
+ sv.math.ast=MC.parse(MC.toText(sv.math.ast)); sv.math.ast.rhs.fn.algorithm='autoSelect-nonlinearLevenbergMarquardt'; sv.dirty=true; sv.math.touched=true;
+ MC.calculate(doc); console.log('after edit', MC.valueText(doc.vars.get('d')));
+ const out=await MC.save(doc); const d2=await MC.open(out); MC.calculate(d2);
+ const sb2=d2.regions.find(r=>r.kind==='solve');
+ console.log('reopened', sb2.solve.inner.filter(x=>x.math).map(x=>MC.toText(x.math.ast)).join(' | '));
+ console.log('d after reopen', MC.valueText(d2.vars.get('d')));
+ const ws=await (await JSZip.loadAsync(out)).file('mathcad/worksheet.xml').async('string');
+ console.log((ws.match(/<ml:id labels="KEYWORD"[^>]*>Find/g)||[]).join(' ; '));
+})();

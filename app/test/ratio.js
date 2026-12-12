@@ -1,0 +1,10 @@
+const { chromium } = require('playwright-core');const fs=require('fs'),path=require('path');
+const K=path.join(__dirname,'../node_modules/katex/dist'),J=path.join(__dirname,'../node_modules/jszip/dist/jszip.min.js');
+(async()=>{const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});const p=await b.newPage({viewport:{width:1360,height:860}});
+await p.route('https://cdnjs.cloudflare.com/**',r=>{const u=r.request().url();const f=u.includes('jszip')?J:path.join(K,u.split('/0.16.11/')[1]);fs.existsSync(f)?r.fulfill({path:f}):r.abort();});
+await p.goto('file://'+path.join(__dirname,'../dist/index.html'));await p.waitForTimeout(500);
+await p.setInputFiles('#fileIn',process.argv[2]);await p.waitForTimeout(1500);
+const out=await p.evaluate(()=>{const a=[];for(const el of document.querySelectorAll('.rg.math')){const k=el.querySelector('.katex');if(!k)continue;const w=k.getBoundingClientRect().width,h=k.getBoundingClientRect().height;a.push([w,h,el._r.w,el._r.h]);}return a;});
+const rw=out.map(x=>x[0]/x[2]).sort((a,b)=>a-b),rh=out.map(x=>x[1]/x[3]).sort((a,b)=>a-b);
+console.log('width ratio median',rw[rw.length>>1].toFixed(3),'p90',rw[Math.floor(rw.length*.9)].toFixed(3),'height median',rh[rh.length>>1].toFixed(3));
+await b.close();})();

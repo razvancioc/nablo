@@ -1,0 +1,28 @@
+const { chromium } = require('playwright-core');
+const fs=require('fs'),path=require('path');
+const K=path.join(__dirname,'../node_modules/katex/dist'),J=path.join(__dirname,'../node_modules/jszip/dist/jszip.min.js'),X=path.join(__dirname,'../node_modules/xlsx/dist/xlsx.full.min.js');
+(async()=>{
+ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
+ const p=await b.newPage({viewport:{width:1360,height:900}});
+ const errs=[];p.on('pageerror',e=>errs.push('PAGEERR '+e.message));p.on('console',m=>{if(m.type()==='error')errs.push('CONSOLE '+m.text())});
+ await p.route('https://cdnjs.cloudflare.com/**',async route=>{const u=route.request().url();let f=null;
+   if(u.includes('jszip')) f=J; else if(u.includes('xlsx')) f=X; else if(u.includes('KaTeX')) f=path.join(K,u.split('/0.16.11/')[1]);
+   if(f&&fs.existsSync(f)) route.fulfill({path:f}); else route.abort();});
+ await p.goto('file://'+path.join(__dirname,'../dist/index.html')); await p.waitForTimeout(800);
+ const add=async l=>{ await p.click('#bMath'); await p.fill('#edIn', l); await p.keyboard.press('Enter'); await p.waitForTimeout(150); };
+ await p.click('#bNew'); await p.waitForTimeout(200); await (await p.$('#tpl button')).click(); await p.waitForTimeout(300);
+ for (const l of ['σa := 160 MPa','E.otel := 210 GPa','k(x) := 2*x']) await add(l);
+ await p.keyboard.press('Escape');
+ const bytes=await p.evaluate(async()=>Array.from(await MC.save(CalcApp.doc))); fs.writeFileSync('/tmp/materiale.mcdx',Buffer.from(bytes));
+ await p.click('#bNew'); await p.waitForTimeout(200); await (await p.$('#tpl button')).click(); await p.waitForTimeout(300);
+ const [fc]=await Promise.all([p.waitForEvent('filechooser'), p.click('#bInc')]); await fc.setFiles('/tmp/materiale.mcdx'); await p.waitForTimeout(1500);
+ await p.click('#sheet', {position:{x:150,y:200}}); 
+ for (const l of ['σ := 120 MPa','σ <= σa =','k(E.otel) = GPa']) await add(l);
+ await p.keyboard.press('Escape'); await p.waitForTimeout(800);
+ console.log(await p.evaluate(()=>[...document.querySelectorAll('.rg.math')].map(e=>e.textContent.replace(/\s+/g,' ').slice(0,70)).join('\n')));
+ await p.screenshot({path:'/tmp/include.png'});
+ const b2=await p.evaluate(async()=>Array.from(await MC.save(CalcApp.doc))); fs.writeFileSync('/tmp/uses.mcdx',Buffer.from(b2));
+ await p.setInputFiles('#fileIn','/tmp/uses.mcdx'); await p.waitForTimeout(2000);
+ console.log('reopen:', await p.textContent('.rg .inc'), '| status:', await p.textContent('#stErr'));
+ console.log(errs.join('\n')||'no errors'); await b.close();
+})();
