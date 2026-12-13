@@ -9,6 +9,30 @@ Engineering worksheets on your Mac. Nablo opens, edits and saves `.mcdx` files i
 - Website: https://razvancioc.github.io/nablo/
 - Offline backup: download [`nablo.html`](nablo.html) and open it in Safari, Chrome or Firefox. The whole app is that one file.
 
+## Install it in the Dock (Mac)
+
+**Safari** (macOS Sonoma or newer)
+1. Open https://razvancioc.github.io/nablo/app/
+2. Choose **File → Add to Dock** and click **Add**.
+
+Nablo then shows up in the Dock and Launchpad with its own icon and opens in its own window.
+
+**Chrome:** open the same address and click the install icon on the right of the address bar.
+
+If the icon looks wrong, remove the app from the Dock, open `https://razvancioc.github.io/nablo/app/?v=2` and add it again. Safari may be showing an older copy of the page.
+
+## Instalare în Dock (Mac)
+
+**Safari** (macOS Sonoma sau mai nou)
+1. Deschide https://razvancioc.github.io/nablo/app/
+2. Alege **Fișier → Adaugă în Dock** și apasă **Adaugă**.
+
+Nablo apare în Dock și în Launchpad cu iconița lui și se deschide în fereastra lui.
+
+**Chrome:** deschide aceeași adresă și apasă iconița de instalare din dreapta barei de adrese.
+
+Dacă nu apare iconița corectă, scoate aplicația din Dock, deschide `https://razvancioc.github.io/nablo/app/?v=2` și adaug-o din nou. Safari poate afișa o copie mai veche a paginii.
+
 ## Repository layout
 
 | Folder | What it holds |
