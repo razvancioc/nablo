@@ -356,7 +356,7 @@ function drawGuides() {
     const top = i ? y0 + GAP : 0;
     const bottom = i < n - 1 ? pages[i + 1][0] - GAP : Math.max(y1 + (pg.mb || 72), top + pg.h * (i ? 0.35 : 1));
     const b = document.createElement('div'); b.className = 'pgbox';
-    b.style.top = top + 'px'; b.style.height = (bottom - top) + 'px';
+    b.style.top = top + 'px'; b.style.height = (bottom - top) + 'px'; b.style.backgroundPosition = `0 ${-(top % CELL)}px`;
     b.innerHTML = `<span><b>${i + 1}</b>din ${n}</span>`;
     sheet.insertBefore(b, first);
   });
@@ -565,7 +565,10 @@ function select_(r) {
   if (r) renderRegion(r);
   renderSide(); renderInsp();
 }
-function placeCaret(x, y) { S.caret = { left: snap(x - PX), top: snap(y - PAD) }; caretEl.style.left = (PX + S.caret.left) + 'px'; caretEl.style.top = (PAD + S.caret.top + 8) + 'px'; caretEl.classList.add('on'); canvas.focus({ preventScroll: true }); }
+// the insertion cross sits on a corner of the sheet's squares (lower-left corner of the square clicked)
+const CELL = 19.2;
+const cellPt = (x, y) => ({ X: Math.max(Math.ceil(PX / CELL) * CELL, Math.floor((x + 0.01) / CELL) * CELL), Y: Math.max(Math.ceil(PAD / CELL) * CELL, Math.ceil((y - 0.01) / CELL) * CELL) });
+function placeCaret(x, y) { const { X, Y } = cellPt(x, y); S.caret = { left: +(X - PX).toFixed(2), top: +(Y - PAD).toFixed(2) }; caretEl.style.left = X + 'px'; caretEl.style.top = Y + 'px'; caretEl.classList.add('on'); canvas.focus({ preventScroll: true }); }
 function hideCaret() { S.caret = null; caretEl.classList.remove('on'); }
 
 // ---------------------------------------------------------------- math editor
@@ -874,9 +877,8 @@ const ghost = document.createElement('div'); ghost.id = 'ghost'; sheet.appendChi
 sheet.addEventListener('pointermove', ev => {
   if (drag || S.editing || ev.target.closest('.rg, .pgbox .lbl')) { ghost.classList.remove('on'); return; }
   const sr = sheet.getBoundingClientRect();
-  const x = snap((ev.clientX - sr.left) / S.zoom - PX), y = snap((ev.clientY - sr.top) / S.zoom - PAD);
-  if (x < 0 || y < 0) { ghost.classList.remove('on'); return; }
-  ghost.style.left = (PX + x) + 'px'; ghost.style.top = (PAD + y + 8) + 'px'; ghost.classList.add('on');
+  const { X, Y } = cellPt((ev.clientX - sr.left) / S.zoom, (ev.clientY - sr.top) / S.zoom);
+  ghost.style.left = X + 'px'; ghost.style.top = Y + 'px'; ghost.classList.add('on');
 });
 sheet.addEventListener('pointerleave', () => ghost.classList.remove('on'));
 

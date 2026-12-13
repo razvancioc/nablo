@@ -1,0 +1,12 @@
+const { chromium } = require('playwright-core');const path=require('path'),fs=require('fs');
+const K=path.join(__dirname,'../node_modules/katex/dist'),J=path.join(__dirname,'../node_modules/jszip/dist/jszip.min.js');
+(async()=>{const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});const p=await b.newPage({viewport:{width:1440,height:900}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
+await p.route('https://cdnjs.cloudflare.com/**',r=>{const u=r.request().url();let f=u.includes('jszip')?J:u.includes('KaTeX')?path.join(K,u.split('/0.16.11/')[1]):null;f&&fs.existsSync(f)?r.fulfill({path:f}):r.abort()});
+await p.goto('file://'+path.join(__dirname,'../dist/index.html'));await p.waitForTimeout(1000);
+await p.click('#bNew');await p.waitForTimeout(200);await p.click('text=Blank document').catch(()=>p.click('text=Document gol'));await p.waitForTimeout(500);
+const bb=await (await p.$('#sheet')).boundingBox();
+await p.mouse.click(bb.x+230,bb.y+170);await p.mouse.move(bb.x+300,bb.y+175);
+await p.keyboard.type('F:12 kN');await p.keyboard.press('Enter');await p.waitForTimeout(300);
+await p.mouse.move(bb.x+260,bb.y+260);await p.waitForTimeout(200);
+await p.screenshot({path:'/tmp/cell.png',clip:{x:bb.x+150,y:bb.y+100,width:300,height:220}});
+console.log(errs.join('\n')||'no errors');await b.close();})();

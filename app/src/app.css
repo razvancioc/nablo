@@ -76,7 +76,7 @@ button{border:0;background:none;cursor:default}
 #canvas{overflow:auto;position:relative;outline:none}
 #zoomer{padding:36px 40px 120px;width:max-content;min-width:100%}
 #sheet{position:relative;margin:0 auto;width:880px;min-height:1100px;background:var(--paper);color:var(--paper-ink);box-shadow:var(--shadow);border-radius:3px;cursor:text}
-#sheet .grid{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .2s;background-image:radial-gradient(circle,rgba(0,0,0,.14) 1px,transparent 1.2px);background-size:19.2px 19.2px;background-position:32px 32px}
+#sheet .grid{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .2s;background-image:radial-gradient(circle,rgba(0,0,0,.14) 1px,transparent 1.2px);background-size:19.2px 19.2px;background-position:0 0}
 #sheet.dragging .grid{opacity:1}
 .pagebreak{position:absolute;left:0;right:0;border-top:1px dashed rgba(0,0,0,.12);pointer-events:none}
 .pagebreak span{position:absolute;right:8px;top:2px;font-size:10px;color:#aaa}
