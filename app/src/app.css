@@ -84,6 +84,16 @@ button{border:0;background:none;cursor:default}
 #caret:before,#caret:after{content:"";position:absolute;background:var(--accent)}
 #caret:before{left:6px;top:0;width:2px;height:14px}#caret:after{top:6px;left:0;height:2px;width:14px}
 #caret.on{display:block}
+#ghost{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;pointer-events:none;display:none;opacity:.35}
+#ghost:before,#ghost:after{content:"";position:absolute;background:var(--accent)}
+#ghost:before{left:6px;top:0;width:2px;height:14px}#ghost:after{top:6px;left:0;height:2px;width:14px}
+#ghost.on{display:block}#sheet.dragging #ghost{display:none}
+.kU{color:var(--res);-webkit-text-stroke:.35px currentColor}
+#sheet.printing .kU{-webkit-text-stroke:0}
+#ed.greek #edIn{box-shadow:inset 0 0 0 2px var(--accent)}
+#ed.greek::after{content:attr(data-gk);position:absolute;right:10px;top:-22px;font:600 11px var(--ui,system-ui);color:var(--accent)}
+.rg.text .grip{width:8px;height:28px;top:calc(50% - 14px);right:-5px;border-radius:4px}
+.rg.text:hover .grip{display:block;opacity:.6}.rg.text.sel .grip{opacity:1}
 
 .rg{position:absolute;border-radius:4px;padding:2px 4px;margin:-2px -4px;font-size:15px;line-height:1.3;user-select:none;-webkit-user-select:none}
 .rg:hover{box-shadow:0 0 0 1px rgba(10,108,255,.25)}
@@ -341,3 +351,4 @@ button{border:0;background:none;cursor:default}
 #insp .seg.pgor{display:inline-flex;background:var(--ctl);border-radius:7px;padding:2px}
 #insp .seg.pgor button{padding:3px 9px;border-radius:5px;font-size:12px}
 #insp .seg.pgor button[aria-pressed=true]{background:light-dark(#fff,#4a4b50);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+#insp .row[hidden]{display:none}

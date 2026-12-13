@@ -11,7 +11,7 @@ function tex(t, display) {
   const k = t + (display ? '\u0001' : '');
   let h = texCache.get(k);
   if (h === undefined) {
-    try { h = katex.renderToString(t, { throwOnError: false, strict: 'ignore', output: 'html', displayMode: false }); }
+    try { h = katex.renderToString(t, { throwOnError: false, strict: 'ignore', output: 'html', displayMode: false, trust: c => c.command === '\\htmlClass' }); }
     catch (e) { h = `<span style="color:#e0301e">${escH(t)}</span>`; }
     if (texCache.size > 5000) texCache.clear();
     texCache.set(k, h);
@@ -365,6 +365,14 @@ function drawGuides() {
 // page formats, in CSS pixels (96 per inch)
 const PAPERS = { A4: [793.7, 1122.5], A3: [1122.5, 1587.4], A5: [559.4, 793.7], Letter: [816, 1056], Legal: [816, 1344], Tabloid: [1056, 1632] };
 const MM = 96 / 25.4;
+// usual margin presets of a word processor, in mm: left, top, right, bottom
+const MARGINS = { 'Normal (25,4 mm)': [25.4, 25.4, 25.4, 25.4], 'Îngust (12,7 mm)': [12.7, 12.7, 12.7, 12.7], 'Moderat (19,1 / 25,4 mm)': [19.05, 25.4, 19.05, 25.4], 'Lat (50,8 / 25,4 mm)': [50.8, 25.4, 50.8, 25.4] };
+function marginPreset(pg) {
+  const m = pg ? [pg.ml, pg.mt, pg.mr, pg.mb] : [96, 96, 96, 96];
+  for (const [k, v] of Object.entries(MARGINS)) if (v.every((x, i) => Math.abs(x * MM - m[i]) < 1.5)) return k;
+  return '';
+}
+function edHintGreek() { ed.dataset.gk = L('α  următoarea literă devine grecească'); ed.classList.toggle('greek', !!S.greekNext); }
 function setPage(ch) {
   const old = S.doc.page || { paper: 'A4', w: PAPERS.A4[0], h: PAPERS.A4[1], ml: 96, mt: 96, mr: 96, mb: 96 };
   const pg = { ...old, ...ch };
@@ -452,6 +460,8 @@ function bindPageControls(box) {
   const sel = box.querySelector('#pgPaper'); if (!sel) return;
   sel.onchange = () => setPage({ paper: sel.value });
   box.querySelectorAll('.pgor [data-l]').forEach(b => b.onclick = () => setPage({ land: b.dataset.l === '1' }));
+  const mp = box.querySelector('#pgMar');
+  if (mp) mp.onchange = () => { const p = MARGINS[mp.value]; if (p) setPage({ ml: p[0] * MM, mt: p[1] * MM, mr: p[2] * MM, mb: p[3] * MM }); else { box.querySelector('.mgrow').hidden = false; } };
   box.querySelectorAll('[data-m]').forEach(inp => inp.onchange = () => { const v = parseFloat(inp.value.replace(',', '.')); if (!(v >= 0 && v < 100)) { renderInsp(); return; } setPage({ [inp.dataset.m]: v * MM }); });
 }
 function renderInspDoc(box, r) {
@@ -464,7 +474,8 @@ function renderInspDoc(box, r) {
     <h3>Pagină</h3>
     <div class="row"><span>Format</span><select id="pgPaper">${Object.keys(PAPERS).map(k => `<option${(pg && pg.paper || 'A4') === k ? ' selected' : ''}>${k}</option>`).join('')}</select></div>
     <div class="row"><span>Orientare</span><span class="seg pgor"><button data-l="0" aria-pressed="${!(pg && pg.w > pg.h)}">Portret</button><button data-l="1" aria-pressed="${!!(pg && pg.w > pg.h)}">Peisaj</button></span></div>
-    <div class="row"><span>Margini (mm)</span><span class="mg">${['ml', 'mt', 'mr', 'mb'].map((k, i) => `<label title="${['Stânga', 'Sus', 'Dreapta', 'Jos'][i]}"><small>${['St', 'Sus', 'Dr', 'Jos'][i]}</small><input data-m="${k}" inputmode="decimal" value="${Math.round((pg ? pg[k] : 96) / MM)}"></label>`).join('')}</span></div>
+    <div class="row"><span>Margini</span><select id="pgMar">${(() => { const cur = marginPreset(pg); return Object.keys(MARGINS).map(k => `<option value="${k}"${cur === k ? ' selected' : ''}>${k}</option>`).join('') + `<option value="custom"${cur ? '' : ' selected'}>Personalizat…</option>`; })()}</select></div>
+    <div class="row mgrow"${marginPreset(pg) ? ' hidden' : ''}><span>Exact (mm)</span><span class="mg">${['ml', 'mt', 'mr', 'mb'].map((k, i) => `<label title="${['Stânga', 'Sus', 'Dreapta', 'Jos'][i]}"><small>${['St', 'Sus', 'Dr', 'Jos'][i]}</small><input data-m="${k}" inputmode="decimal" value="${Math.round((pg ? pg[k] : 96) / MM)}"></label>`).join('')}</span></div>
     <div class="row"><span>Dimensiune</span><span class="v">${paper}</span></div>
     <div class="row"><span>Pagini la tipărire</span><span class="v">${pages}</span></div>
     <div class="row"><span>Primul indice în matrice</span><span class="v">${S.doc.origin || 0}</span></div>
@@ -635,8 +646,17 @@ function closeEditor(commit) {
 }
 function fitEd() { edIn.style.height = 'auto'; edIn.style.height = Math.min(360, edIn.scrollHeight + 2) + 'px'; }
 const openBraces = v => (v.match(/\{/g) || []).length - (v.match(/\}/g) || []).length;
-edIn.addEventListener('input', () => {
+const inSub = (v, p) => /\.[A-Za-z0-9Ͱ-Ͽ'_]*$/.test(v.slice(0, p).split(/[^A-Za-z0-9À-ɏͰ-Ͽ'_.]/).pop() || '');
+const LAT = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', GRK = 'αβχδεφγηιϕκλμνοπθρστυϖωξψζΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ';
+edIn.addEventListener('input', ev => {
   fitEd();
+  { // typing helpers: ':' becomes ':=', '_' starts a subscript, a letter after Ctrl+G becomes Greek
+    const p0 = edIn.selectionStart, v0 = edIn.value, d = ev.data;
+    if (d === ':' && v0[p0 - 1] === ':' && v0[p0] !== '=' && v0[p0 - 2] !== ':') edIn.setRangeText(':=', p0 - 1, p0, 'end');
+    else if (d === '_' && v0[p0 - 1] === '_' && /[A-Za-z0-9À-ɏͰ-Ͽ']/.test(v0[p0 - 2] || '') && !inSub(v0, p0 - 1)) edIn.setRangeText('.', p0 - 1, p0, 'end');
+    else if (S.greekNext && d && d.length === 1 && LAT.includes(d) && v0[p0 - 1] === d) edIn.setRangeText(GRK[LAT.indexOf(d)], p0 - 1, p0, 'end');
+    if (d) S.greekNext = false;
+  }
   const v = edIn.value, p = edIn.selectionStart;
   const nv = v.replace(/\\([a-zA-Z]+)(?=[^a-zA-Z]|$)/g, (m, n) => MC.GREEK[n] || m).replace(/:=|≔/g, ':=');
   if (nv !== v) { edIn.value = nv; const d = nv.length - v.length; edIn.setSelectionRange(p + d, p + d); }
@@ -652,8 +672,9 @@ edIn.addEventListener('keydown', ev => {
   }
   if (ev.ctrlKey && !ev.altKey && (ev.code === 'KeyG' || ev.key === 'g' || ev.key === 'G')) {
     ev.preventDefault(); ev.stopPropagation();
-    const p = edIn.selectionStart, c = edIn.value[p - 1]; if (!c) return;
-    const LAT = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', GRK = 'αβχδεφγηιϕκλμνοπθρστυϖωξψζΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ';
+    const p = edIn.selectionStart, c = edIn.value[p - 1];
+    // nothing (or no letter) before the cursor: the next letter typed becomes Greek
+    if (!c || (LAT.indexOf(c) < 0 && GRK.indexOf(c) < 0)) { S.greekNext = !S.greekNext; edHintGreek(); return; }
     const i = LAT.indexOf(c), j = GRK.indexOf(c);
     const out = i >= 0 ? GRK[i] : j >= 0 ? LAT[j] : null;
     if (out) { edIn.setRangeText(out, p - 1, p, 'end'); livePreview(); }
@@ -807,7 +828,7 @@ let drag = null;
 sheet.addEventListener('pointerdown', ev => {
   if (ev.button !== 0) return;
   const el = ev.target.closest('.rg');
-  if (S.editing && el && nodes.get(S.editing.r) === el && S.editing.kind === 'text') return; // typing in text
+  if (S.editing && el && nodes.get(S.editing.r) === el && S.editing.kind === 'text' && !ev.target.classList.contains('grip')) return; // typing in text
   if (S.editing) closeEditor(true);
   if (!el) {
     const sr = sheet.getBoundingClientRect();
@@ -847,7 +868,17 @@ sheet.addEventListener('pointerup', ev => {
   else if (d.r.kind === 'plot') openPlotEditor(d.r);
   else select_(d.r);
 });
-sheet.addEventListener('dblclick', ev => { const el = ev.target.closest('.rg.picture'); if (el) select_(el._r); });
+sheet.addEventListener('dblclick', ev => { const el = ev.target.closest('.rg.picture'); if (el) select_(el._r); else if (!ev.target.closest('.rg') && S.caret && !S.editing) newMath(''); });
+// where the next calculation would start: a faint cross follows the pointer over empty sheet
+const ghost = document.createElement('div'); ghost.id = 'ghost'; sheet.appendChild(ghost);
+sheet.addEventListener('pointermove', ev => {
+  if (drag || S.editing || ev.target.closest('.rg, .pgbox .lbl')) { ghost.classList.remove('on'); return; }
+  const sr = sheet.getBoundingClientRect();
+  const x = snap((ev.clientX - sr.left) / S.zoom - PX), y = snap((ev.clientY - sr.top) / S.zoom - PAD);
+  if (x < 0 || y < 0) { ghost.classList.remove('on'); return; }
+  ghost.style.left = (PX + x) + 'px'; ghost.style.top = (PAD + y + 8) + 'px'; ghost.classList.add('on');
+});
+sheet.addEventListener('pointerleave', () => ghost.classList.remove('on'));
 
 // ---------------------------------------------------------------- creating regions
 function newMath(initial = '') {
@@ -966,6 +997,10 @@ async function insertPicture(file) {
 canvas.addEventListener('keydown', ev => {
   if (S.editing) return;
   const mod = ev.metaKey || ev.ctrlKey;
+  if (ev.ctrlKey && !ev.altKey && (ev.code === 'KeyG' || ev.key === 'g' || ev.key === 'G') && !S.sel) {
+    ev.preventDefault(); if (!S.caret) { const p = nextFreeSpot(); placeCaret(PX + p.left, PAD + p.top); }
+    newMath(''); S.greekNext = true; edHintGreek(); return;
+  }
   if (mod) return;
   const r = S.sel;
   if (r && (ev.key === 'Backspace' || ev.key === 'Delete')) { ev.preventDefault(); pushUndo(); S.doc.regions = S.doc.regions.filter(x => x !== r); S.sel = null; recalc(); setDirty(true); return; }

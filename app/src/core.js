@@ -1278,7 +1278,7 @@
     if (/^[A-Za-z]$/.test(b) || /^[Ͱ-Ͽ]$/.test(b)) core = b;
     else if (/^[A-Za-zͰ-Ͽ]'+$/.test(b)) core = b;
     else core = `\\mathit{${texEsc(b)}}`;
-    if (isUnit) core = `\\mathrm{${texEsc(b)}}`;
+    if (isUnit) core = `\\htmlClass{kU}{\\mathrm{${texEsc(b)}}}`;
     if (kind === 'fn') core = `\\operatorname{${texEsc(b)}}`;
     return n.sub ? `${core}_{\\mathrm{${texEsc(n.sub)}}}` : core;
   }
@@ -1380,8 +1380,8 @@
   function unitTex(node) { return toTex(node, { units: true, known: new Set() }); }
   function siTex(d) {
     const u = siUnit(d); if (!u) return '';
-    if (typeof u === 'string') return `\\mathrm{${u.replace('·', '\\cdot ')}}`;
-    const f = s => s.replace(/\^(.+)$/, '^{$1}').replace(/^([a-zA-Z]+)/, '\\mathrm{$1}');
+    if (typeof u === 'string') return `\\htmlClass{kU}{\\mathrm{${u.replace('·', '\\cdot ')}}}`;
+    const f = s => s.replace(/\^(.+)$/, '^{$1}').replace(/^([a-zA-Z]+)/, '\\htmlClass{kU}{\\mathrm{$1}}');
     const p = u.pos.map(f).join('\\cdot ') || '1';
     return u.neg.length ? `\\dfrac{${p}}{${u.neg.map(f).join('\\cdot ')}}` : p;
   }
@@ -1419,7 +1419,7 @@
 
   // ------------------------------------------------------- linear syntax
   // Text form used in the editor. Subscript: x.sub ; define :=, show result with trailing '=' [unit]
-  const TOK = /[ \t\r]*(?:(\d+(?:\.(?!\.)\d*)?(?:[eE][+-]?\d+)?|\.\d+)|([A-Za-zÀ-ɏͰ-Ͽ∂∞%][A-Za-z0-9À-ɏͰ-Ͽ'_]*(?:\.[A-Za-z0-9Ͱ-Ͽ'_]+(?:,[A-Za-zͰ-Ͽ][A-Za-z0-9Ͱ-Ͽ'_]*)*)?)|(:=|==|!=|<=|>=|->|→|≔|≠|≤|≥|\.\.|[-+*/^()=\[\],;<>·×√°|'"{}\n←∈]))/y;
+  const TOK = /[ \t\r]*(?:(\d+(?:\.(?!\.)\d*)?(?:[eE][+-]?\d+)?|\.\d+)|([A-Za-zÀ-ɏͰ-Ͽ∂∞%][A-Za-z0-9À-ɏͰ-Ͽ'_]*(?:\.[A-Za-z0-9Ͱ-Ͽ'_]+(?:\.\d+)*(?:,[A-Za-zͰ-Ͽ][A-Za-z0-9Ͱ-Ͽ'_]*)*)?)|(:=|==|!=|<=|>=|->|→|≔|≠|≤|≥|\.\.|[-+*/^()=\[\],;<>·×√°|'"{}\n←∈]))/y;
   function tokenize(src) {
     const out = []; TOK.lastIndex = 0; let i = 0;
     src = src.replace(/\\([a-zA-Z]+)/g, (m, n) => GREEK[n] || m);
