@@ -1444,6 +1444,24 @@ function saveDialog(bytes, fname) {
   inp.onkeydown = ev => { if (ev.key === 'Enter') $('#saveOk').click(); if (ev.key === 'Escape') done(); ev.stopPropagation(); };
 }
 
+// click the title to rename the document (also the file name used when saving)
+{
+  const dn = $('#docName'); dn.title = L('Clic ca să schimbi numele'); dn.style.cursor = 'text';
+  dn.addEventListener('click', () => {
+    if (dn.isContentEditable) return;
+    const old = S.name || ''; dn.contentEditable = 'true'; dn.focus();
+    const rg = document.createRange(); rg.selectNodeContents(dn); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg);
+    const end = ok => {
+      dn.contentEditable = 'false'; dn.removeEventListener('keydown', key); dn.removeEventListener('blur', blur);
+      const v = dn.textContent.replace(/\.mcdx$/i, '').replace(/[\/:*?"<>|]+/g, '-').trim();
+      if (ok && v && v !== old) { S.name = v; S.savePath = null; document.title = v + ' — Nablo'; setDirty(true); renderInsp(); }
+      dn.textContent = S.name; canvas.focus({ preventScroll: true });
+    };
+    const key = ev => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); end(true); } else if (ev.key === 'Escape') { ev.preventDefault(); end(false); } };
+    const blur = () => end(true);
+    dn.addEventListener('keydown', key); dn.addEventListener('blur', blur);
+  });
+}
 // draft kept in this browser so a reload doesn't lose work
 function putDraft(bytes) {
   let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));

@@ -361,6 +361,9 @@ button{border:0;background:none;cursor:default}
 #insp .seg.pgor button{padding:3px 9px;border-radius:5px;font-size:12px}
 #insp .seg.pgor button[aria-pressed=true]{background:light-dark(#fff,#4a4b50);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 #insp .row[hidden]{display:none}
+
+#docName[contenteditable=true]{outline:none;background:var(--accent-soft);border-radius:4px;padding:0 3px;text-overflow:clip}
+#docName:hover{text-decoration:underline dotted;text-underline-offset:3px}
 </style>
 </head>
 <body>
@@ -3235,7 +3238,7 @@ MC.plotRenderer = plotPng;
   const EXACT = {
     'definește ·': 'defines ·', 'afișează ·': 'shows ·', 'alege unitatea ·': 'picks the unit ·', 'sau Ctrl+– indice · Ctrl+G literă grecească ·': 'or Ctrl+– subscript · Ctrl+G Greek letter ·',
     'funcție ·': 'function ·', 'matrice ·': 'matrix ·', 'interval ·': 'range ·', 'program ·': 'program ·', '· ⇧↵ rând nou': '· ⇧↵ new line', 'Caută': 'Search',
-    'Exemplu arbore': 'Shaft example', 'scrie := ·': 'types := ·', 'α  următoarea literă devine grecească': 'α  next letter becomes Greek', 'Margini': 'Margins', 'Exact (mm)': 'Exact (mm)', 'Personalizat…': 'Custom…',
+    'Exemplu arbore': 'Shaft example', 'Clic ca să schimbi numele': 'Click to rename', 'scrie := ·': 'types := ·', 'α  următoarea literă devine grecească': 'α  next letter becomes Greek', 'Margini': 'Margins', 'Exact (mm)': 'Exact (mm)', 'Personalizat…': 'Custom…',
     'Normal (25,4 mm)': 'Normal (25.4 mm)', 'Îngust (12,7 mm)': 'Narrow (12.7 mm)', 'Moderat (19,1 / 25,4 mm)': 'Moderate (19.1 / 25.4 mm)', 'Lat (50,8 / 25,4 mm)': 'Wide (50.8 / 25.4 mm)', 'Limbă': 'Language',
     'Calcul': 'Math', 'Text': 'Text', 'Grafic': 'Plot', 'Imagine': 'Image', 'Script': 'Script',
     'Variabile': 'Variables', 'Cuprins': 'Outline', 'Istoric': 'History', 'Caută': 'Search',
@@ -4824,6 +4827,24 @@ function saveDialog(bytes, fname) {
   inp.onkeydown = ev => { if (ev.key === 'Enter') $('#saveOk').click(); if (ev.key === 'Escape') done(); ev.stopPropagation(); };
 }
 
+// click the title to rename the document (also the file name used when saving)
+{
+  const dn = $('#docName'); dn.title = L('Clic ca să schimbi numele'); dn.style.cursor = 'text';
+  dn.addEventListener('click', () => {
+    if (dn.isContentEditable) return;
+    const old = S.name || ''; dn.contentEditable = 'true'; dn.focus();
+    const rg = document.createRange(); rg.selectNodeContents(dn); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg);
+    const end = ok => {
+      dn.contentEditable = 'false'; dn.removeEventListener('keydown', key); dn.removeEventListener('blur', blur);
+      const v = dn.textContent.replace(/\.mcdx$/i, '').replace(/[\/:*?"<>|]+/g, '-').trim();
+      if (ok && v && v !== old) { S.name = v; S.savePath = null; document.title = v + ' — Nablo'; setDirty(true); renderInsp(); }
+      dn.textContent = S.name; canvas.focus({ preventScroll: true });
+    };
+    const key = ev => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); end(true); } else if (ev.key === 'Escape') { ev.preventDefault(); end(false); } };
+    const blur = () => end(true);
+    dn.addEventListener('keydown', key); dn.addEventListener('blur', blur);
+  });
+}
 // draft kept in this browser so a reload doesn't lose work
 function putDraft(bytes) {
   let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));

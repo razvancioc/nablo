@@ -7,7 +7,7 @@
   const EXACT = {
     'definește ·': 'defines ·', 'afișează ·': 'shows ·', 'alege unitatea ·': 'picks the unit ·', 'sau Ctrl+– indice · Ctrl+G literă grecească ·': 'or Ctrl+– subscript · Ctrl+G Greek letter ·',
     'funcție ·': 'function ·', 'matrice ·': 'matrix ·', 'interval ·': 'range ·', 'program ·': 'program ·', '· ⇧↵ rând nou': '· ⇧↵ new line', 'Caută': 'Search',
-    'Exemplu arbore': 'Shaft example', 'scrie := ·': 'types := ·', 'α  următoarea literă devine grecească': 'α  next letter becomes Greek', 'Margini': 'Margins', 'Exact (mm)': 'Exact (mm)', 'Personalizat…': 'Custom…',
+    'Exemplu arbore': 'Shaft example', 'Clic ca să schimbi numele': 'Click to rename', 'scrie := ·': 'types := ·', 'α  următoarea literă devine grecească': 'α  next letter becomes Greek', 'Margini': 'Margins', 'Exact (mm)': 'Exact (mm)', 'Personalizat…': 'Custom…',
     'Normal (25,4 mm)': 'Normal (25.4 mm)', 'Îngust (12,7 mm)': 'Narrow (12.7 mm)', 'Moderat (19,1 / 25,4 mm)': 'Moderate (19.1 / 25.4 mm)', 'Lat (50,8 / 25,4 mm)': 'Wide (50.8 / 25.4 mm)', 'Limbă': 'Language',
     'Calcul': 'Math', 'Text': 'Text', 'Grafic': 'Plot', 'Imagine': 'Image', 'Script': 'Script',
     'Variabile': 'Variables', 'Cuprins': 'Outline', 'Istoric': 'History', 'Caută': 'Search',
