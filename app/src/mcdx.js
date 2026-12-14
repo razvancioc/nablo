@@ -193,13 +193,19 @@
     const xml = f ? await f.async('string') : '<Section xmlns="' + NS.xaml + '"/>';
     const d = parseXml(xml);
     const sec = d.documentElement;
-    const paras = [];
-    for (const p of kids(sec)) {
-      if (p.localName !== 'Paragraph' && p.localName !== 'List') continue;
-      const para = { runs: [], align: p.getAttribute('TextAlignment') || '' };
-      // paragraph layout as WPF has it: first-line indent and margins (left, top, right, bottom)
+    const paras = [], lists = [];
+    const attrsOf = (n) => { const o = {}; for (const a of Array.from(n.attributes)) if (!/^xmlns/.test(a.name)) o[a.name] = a.value; return o; };
+    const sz0 = parseFloat(sec.getAttribute('FontSize')) || 16;
+    // WPF lays blocks out with margins; a block without a Margin has "auto" ones: one line above and below
+    const readPara = (p, ctx) => {
+      const para = { runs: [], align: p.getAttribute('TextAlignment') || ctx.align || '' };
       const ti = parseFloat(p.getAttribute('TextIndent')); if (ti) para.indent = ti;
-      const mg = (p.getAttribute('Margin') || '').split(',').map(parseFloat); if (mg.length === 4 && mg.every(isFinite) && mg.some(Boolean)) para.margin = mg;
+      const mAttr = p.getAttribute('Margin');
+      if (mAttr != null) { const mg = mAttr.split(',').map(parseFloat); if (mg.length === 1 && isFinite(mg[0])) para.margin = [mg[0], mg[0], mg[0], mg[0]]; else if (mg.length === 4 && mg.every(isFinite)) para.margin = mg; }
+      else para.auto = true;
+      const size = parseFloat(p.getAttribute('FontSize')) || ctx.size || sz0;
+      para.am = Math.round(size * 1.15 * 100) / 100;
+      if (ctx.list) { para.list = ctx.list; para.lx = ctx.lx; }
       const sty = (c, st) => {
         const s2 = { ...st };
         if (c.getAttribute('FontWeight') === 'Bold') s2.b = true; else if (c.getAttribute('FontWeight') === 'Normal') delete s2.b;
@@ -221,18 +227,40 @@
           walk(c, s2);
         }
       };
-      walk(p, sty(p, {}));
-      paras.push(para);
-    }
+      walk(p, sty(p, ctx.st || {}));
+      paras.push(para); return para;
+    };
+    const four = (v) => { if (v == null) return null; const m = v.split(',').map(parseFloat); if (m.length === 1 && isFinite(m[0])) return [m[0], m[0], m[0], m[0]]; return m.length === 4 && m.every(isFinite) ? m : null; };
+    const blocks = (node, ctx) => {
+      for (const c of kids(node)) {
+        if (c.localName === 'Paragraph') readPara(c, ctx);
+        else if (c.localName === 'Section') blocks(c, { ...ctx, size: parseFloat(c.getAttribute('FontSize')) || ctx.size });
+        else if (c.localName === 'List') {
+          const li = lists.length, L = { attrs: attrsOf(c), items: [] }; lists.push(L);
+          const size = parseFloat(c.getAttribute('FontSize')) || ctx.size || sz0, line = size * 1.15;
+          const lm = four(c.getAttribute('Margin')) || [0, line, 0, line];
+          const pd = four(c.getAttribute('Padding')) || [size * 1.5, 0, 0, 0];
+          const first = paras.length;
+          for (const it of kids(c)) {
+            if (it.localName !== 'ListItem') continue;
+            const ii = L.items.length; L.items.push(attrsOf(it));
+            const im = four(it.getAttribute('Margin')) || [0, 0, 0, 0];
+            blocks(it, { ...ctx, size, list: [li, ii], lx: (ctx.lx || 0) + lm[0] + pd[0] + im[0] });
+          }
+          if (paras.length > first) { paras[first].lt = Math.max(paras[first].lt || 0, lm[1]); paras[paras.length - 1].lb = Math.max(paras[paras.length - 1].lb || 0, lm[3]); }
+        }
+      }
+    };
+    blocks(sec, { size: sz0 });
     const attrs = {};
     for (const a of Array.from(sec.attributes)) if (!/^xmlns/.test(a.name)) attrs[a.name] = a.value;
-    return { paras, attrs };
+    return { paras, attrs, lists };
   }
   function xamlColor(c) { return /^#[0-9a-f]{8}$/i.test(c || '') ? c : null; }
-  function buildXaml(paras, attrs) {
+  function buildXaml(paras, attrs, lists) {
     const base = attrs && Object.keys(attrs).length ? attrs : { 'xml:space': 'preserve', TextAlignment: 'Left', LineHeight: 'Auto', IsHyphenationEnabled: 'False', 'xml:lang': 'en-us', FlowDirection: 'LeftToRight', FontFamily: 'Tahoma', FontStyle: 'Normal', FontWeight: 'Normal', FontStretch: 'Normal', FontSize: '14.666666666666668', Foreground: '#FF000000' };
     const at = Object.entries(base).map(([k, v]) => `${k}="${esc(v)}"`).join(' ');
-    const ps = paras.map(p => {
+    const one = p => {
       const runs = p.runs.map(r => {
         const parts = r.text.split('\n');
         const a = ['style="Normal"'];
@@ -245,15 +273,28 @@
         return parts.map((t, i) => (i ? '<LineBreak />' : '') + (t ? `<Run ${a.join(' ')}>${esc(t)}</Run>` : '')).join('');
       }).join('');
       return `<Paragraph${p.align ? ` TextAlignment="${esc(p.align)}"` : ''}${p.indent ? ` TextIndent="${p.indent}"` : ''}${p.margin ? ` Margin="${p.margin.join(',')}"` : ''}>${runs || '<Run></Run>'}</Paragraph>`;
-    }).join('');
+    };
+    const atS = o => Object.entries(o || {}).map(([k, v]) => ` ${k}="${esc(v)}"`).join('');
+    let ps = '';
+    for (let i = 0; i < paras.length;) {
+      const p = paras[i], L = p.list && lists && lists[p.list[0]];
+      if (!L) { ps += one(p); i++; continue; }
+      const li = p.list[0]; ps += `<List${atS(L.attrs)}>`;
+      while (i < paras.length && paras[i].list && paras[i].list[0] === li) {
+        const ii = paras[i].list[1]; ps += `<ListItem${atS(L.items[ii])}>`;
+        while (i < paras.length && paras[i].list && paras[i].list[0] === li && paras[i].list[1] === ii) ps += one(paras[i++]);
+        ps += '</ListItem>';
+      }
+      ps += '</List>';
+    }
     return `<Section xmlns="${NS.xaml}" ${at}>${ps}</Section>`;
   }
-  async function buildXamlPackage(paras, attrs) {
+  async function buildXamlPackage(paras, attrs, lists) {
     const z = new JSZip();
     const docRel = randId();
     z.file('[Content_Types].xml', `${BOM}<?xml version="1.0" encoding="utf-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xaml" ContentType="application/vnd.ms-wpf.xaml+xml" /><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" /></Types>`);
     z.file('_rels/.rels', `${BOM}<?xml version="1.0" encoding="utf-8"?><Relationships xmlns="${NS.rel}"><Relationship Type="http://schemas.microsoft.com/wpf/2005/10/xaml/entry" Target="/Xaml/Document.xaml" Id="${docRel}" /></Relationships>`);
-    z.file('Xaml/Document.xaml', buildXaml(paras, attrs));
+    z.file('Xaml/Document.xaml', buildXaml(paras, attrs, lists));
     return z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   }
   // WPF FlowDocument symbol offsets (element start/end count as one symbol each), mirroring buildXaml
@@ -407,7 +448,7 @@
       const path = doc.rels[relId];
       r.text = { relId, path, paras: [], attrs: null, inline: [] };
       if (path && doc.zip.file(path)) {
-        try { const x = await readXamlPackage(await doc.zip.file(path).async('uint8array')); r.text.paras = x.paras; r.text.attrs = x.attrs; } catch (e) { r.text.paras = [{ runs: [{ text: '' }] }]; }
+        try { const x = await readXamlPackage(await doc.zip.file(path).async('uint8array')); r.text.paras = x.paras; r.text.attrs = x.attrs; r.text.lists = x.lists; } catch (e) { r.text.paras = [{ runs: [{ text: '' }] }]; }
       }
       const inner = kid(c, 'regions');
       if (inner) for (const ie of kids(inner)) {
@@ -788,7 +829,7 @@
       r.el.appendChild(textEl);
     }
     if (r.width == null) r.width = r.w, r.el.setAttribute('width', String(r.w));
-    doc.zip.file(t.path, await buildXamlPackage(t.paras, t.attrs));
+    doc.zip.file(t.path, await buildXamlPackage(t.paras, t.attrs, t.lists));
     // inline math caret positions
     for (const x of t.inline) if (x.el) x.el.setAttribute('text-caret-position', String(x.pos));
   }

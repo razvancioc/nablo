@@ -21,7 +21,7 @@ function tex(t, display) {
 
 // ---------------------------------------------------------------- state
 const S = { doc: null, name: 'Fără titlu', sel: null, editing: null, caret: null, zoom: 1, dirty: false, undo: [], redo: [], tab: 'vars', savePath: null };
-globalThis.CalcApp = { get doc() { return S.doc; }, pdf: () => exportPdf(), pages: () => { setZoom(1); return paginate(pagePxOf()); }, hf: () => headerFooter(S.doc.page), get PX() { return PX; } };
+globalThis.CalcApp = { get doc() { return S.doc; }, pdf: () => exportPdf(), print: () => printPdf(), pages: () => { setZoom(1); return paginate(pagePxOf()); }, hf: () => headerFooter(S.doc.page), get PX() { return PX; } };
 const nodes = new Map(); // region -> element
 let uid = 0;
 const sheet = $('#sheet'), canvas = $('#canvas'), caretEl = $('#caret');
@@ -87,13 +87,18 @@ function textBoxStyle(r) {
   st.push(`font-weight:${a.FontWeight === 'Bold' ? 700 : 400}`, `font-style:${a.FontStyle === 'Italic' ? 'italic' : 'normal'}`);
   return st.join(';');
 }
+// line spacing of a font as WPF uses it (ascent + descent + gap, per unit of size)
+function lineFactor(f) {
+  const n = String(f || '').replace(/\s+CE$/i, '').toLowerCase();
+  return { calibri: 1.2207, cambria: 1.1719, tahoma: 1.2069, verdana: 1.2153, 'segoe ui': 1.3301, georgia: 1.1362, 'courier new': 1.1328 }[n] || 1.149;
+}
 function textHtml(r) {
   const t = r.text;
   const at = t.inline.map((x, k) => ({ k, ...MC.locate(t.paras, x.pos) }));
   const paras = t.paras.length ? t.paras : [{ runs: [] }];
   return paras.map((p, pi) => {
     let ci = 0, h = '';
-    const atoms = at.filter(a => a.pi === pi).sort((a, b) => a.ci - b.ci);
+    const atoms = at.filter(a => a.pi === pi).sort((a, b) => a.ci - b.ci), atoms0 = atoms.length;
     const atom = a => `<span class="inl" contenteditable="false" data-k="${a.k}">${tex(mathTex(t.inline[a.k].math))}</span>`;
     const runHtml = (run, txt) => {
       if (!txt) return '';
@@ -116,10 +121,20 @@ function textHtml(r) {
     }
     while (atoms.length) h += atom(atoms.shift());
     const ps = [];
+    if (t.attrs && t.attrs.FontFamily && !atoms0) { // a file's text: line height as WPF computes it, from the largest run
+      const bs = +t.attrs.FontSize || 14.67, bf = t.attrs.FontFamily;
+      const lh = Math.max(...(p.runs.length ? p.runs : [{}]).map(x => (x.size || bs) * lineFactor(x.ff || bf)));
+      if (isFinite(lh) && lh > 0) ps.push(`line-height:${Math.round(lh * 100) / 100}px`);
+    }
     if (p.align && p.align !== 'Left') ps.push(`text-align:${p.align.toLowerCase()}`);
     if (p.indent) ps.push(`text-indent:${p.indent}px`);
-    if (p.margin) ps.push(`margin:${p.margin[1]}px ${p.margin[2]}px ${p.margin[3]}px ${p.margin[0]}px`);
-    return `<p${ps.length ? ` style="${ps.join(';')}"` : ''}${p.indent ? ` data-indent="${p.indent}"` : ''}${p.margin ? ` data-margin="${p.margin.join(',')}"` : ''}>${h || '<br>'}</p>`;
+    // margins as WPF lays them out: the file's own, or "auto" (one line above and below), plus a list's
+    const m = p.margin || null; // a paragraph without Margin: none (as Mathcad shows it)
+    const lt = pi ? p.lt || 0 : 0, lb = pi < paras.length - 1 ? p.lb || 0 : 0; // a list's auto margin does not show at the edge of the text
+    if (m || p.lx || lt || lb) { const q = m || [0, 0, 0, 0]; ps.push(`margin:${Math.max(q[1], lt)}px ${q[2]}px ${Math.max(q[3], lb)}px ${q[0] + (p.lx || 0)}px`); }
+    const da = [p.indent ? ` data-indent="${p.indent}"` : '', p.margin ? ` data-margin="${p.margin.join(',')}"` : '', p.auto ? ` data-auto="${p.am || 0}"` : '',
+      p.list ? ` data-list="${p.list.join(',')}" data-lx="${p.lx || 0}"` : '', p.lt ? ` data-lt="${p.lt}"` : '', p.lb ? ` data-lb="${p.lb}"` : ''].join('');
+    return `<p${p.list ? ' class="li"' : ''}${ps.length ? ` style="${ps.join(';')}"` : ''}${da}>${h || '<br>'}</p>`;
   }).join('');
 }
 function renderRegion(r) {
@@ -779,7 +794,7 @@ function readTextDom(tx) {
       if (c.classList.contains('inl')) { if (!cur) newPara(); cur.runs.push({ atom: +c.dataset.k }); continue; }
       if (c.classList.contains('grip') || c.classList.contains('msg')) continue;
       if (c.tagName === 'BR') { if (!cur) newPara(); if (c.nextSibling || (c.parentElement && c.parentElement !== tx && c.parentElement.lastChild !== c)) cur.runs.push({ text: '\n', ...styleOf(c) }); continue; }
-      if (c.tagName === 'P' || c.tagName === 'DIV') { newPara(c.style.textAlign ? c.style.textAlign[0].toUpperCase() + c.style.textAlign.slice(1) : ''); if (c.dataset.indent) cur.indent = +c.dataset.indent; if (c.dataset.margin) cur.margin = c.dataset.margin.split(',').map(Number); walk(c); cur = null; continue; }
+      if (c.tagName === 'P' || c.tagName === 'DIV') { newPara(c.style.textAlign ? c.style.textAlign[0].toUpperCase() + c.style.textAlign.slice(1) : ''); if (c.dataset.indent) cur.indent = +c.dataset.indent; if (c.dataset.margin) cur.margin = c.dataset.margin.split(',').map(Number); if (c.dataset.auto) { cur.auto = true; cur.am = +c.dataset.auto; } if (c.dataset.list) { cur.list = c.dataset.list.split(',').map(Number); cur.lx = +c.dataset.lx || 0; } if (c.dataset.lt) cur.lt = +c.dataset.lt; if (c.dataset.lb) cur.lb = +c.dataset.lb; walk(c); cur = null; continue; }
       walk(c);
     }
   };
@@ -1318,6 +1333,62 @@ async function exportPdf() {
   } catch (e) { console.error(e); toast('Nu am putut face PDF-ul: ' + e.message, 5000); }
   finally { sheet.classList.remove('printing'); setZoom(z0); }
 }
+// Vector PDF through the browser's own printing: each page is a window onto the sheet, cut where Mathcad
+// cuts it, so the text stays text (selectable, sharp) and the pages match the PDF the file would give.
+let bookOn = false;
+async function printPdf() {
+  if (bookOn) return;
+  closeEditor(true); select_(null); hideCaret();
+  const z0 = S.zoom; setZoom(1); sheet.classList.add('printing');
+  const pg = S.doc.page || { w: 793.7, h: 1122.5, ml: 96, mt: 96, mr: 96, mb: 96 };
+  const pages = paginate(pagePxOf());
+  if (!pages.length) { sheet.classList.remove('printing'); setZoom(z0); toast('Foaia e goală'); return; }
+  const hf = await headerFooter(pg);
+  const regs = [...sheet.querySelectorAll(':scope > .rg')].filter(e => !e.classList.contains('pagebreak')).map(e => ({ e, a: e.offsetTop, b: e.offsetTop + e.offsetHeight }));
+  const book = document.createElement('div'); book.id = 'book';
+  const css = document.createElement('style'); css.id = 'bookCss';
+  css.textContent = `@page{size:${pg.w}px ${pg.h}px;margin:0}
+@media screen{#book{display:none!important}}
+@media print{html,body{margin:0!important;padding:0!important;background:#fff!important;overflow:visible!important;height:auto!important;width:auto!important}
+body>*:not(#book){display:none!important}
+#book .pp{position:relative;width:${pg.w}px;height:${pg.h}px;overflow:hidden;break-after:page;page-break-after:always;background:#fff}
+#book .pp:last-child{break-after:auto;page-break-after:auto}
+#book .vw{position:absolute;left:0;top:${pg.mt || 96}px;width:${pg.w}px;overflow:hidden;clip-path:inset(3px 0 0 0)}
+#book .vw>.inner{position:absolute;left:0;width:${pg.w}px;margin:0!important;transform:none!important;zoom:1!important;background:transparent!important;box-shadow:none!important}
+#book .rg{position:absolute}#book .rg.sel,#book .rg:hover{box-shadow:none!important;background:transparent!important}#book .grip,#book .ro{display:none!important}
+#book .hf{position:absolute;white-space:nowrap;color:#000}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}`;
+  const snap = new Map(); // canvases do not clone their pixels
+  sheet.querySelectorAll('canvas').forEach(c => { try { snap.set(c, c.toDataURL()); } catch (e) { /* tainted */ } });
+  const cloneOf = (e) => { const c = e.cloneNode(true); const src = [...e.querySelectorAll('canvas')], dst = [...c.querySelectorAll('canvas')];
+    dst.forEach((d, i) => { const u = snap.get(src[i]); if (!u) return; const im = new Image(); im.src = u; im.style.cssText = src[i].style.cssText; im.style.width = src[i].offsetWidth + 'px'; im.style.height = src[i].offsetHeight + 'px'; d.replaceWith(im); }); return c; };
+  pages.forEach(([y0, y1], i) => {
+    const pp = document.createElement('div'); pp.className = 'pp';
+    const vw = document.createElement('div'); vw.className = 'vw'; vw.style.height = (y1 - y0) + 'px';
+    const inner = document.createElement('div'); inner.className = 'inner ' + sheet.className; inner.id = 'sheet'; inner.style.top = (-y0) + 'px'; inner.style.height = y1 + 'px';
+    for (const r of regs) if (r.b > y0 && r.a < y1) inner.appendChild(cloneOf(r.e));
+    vw.appendChild(inner); pp.appendChild(vw);
+    const items = hf || [{ foot: true, text: `${L('Pagina')} @PageNo ${L('din')} @PagesTotal`, top: (pg.mb || 96) / 2 - 8, left: 0, size: 12, font: 'Helvetica', center: true }];
+    for (const it of items) {
+      const t = it.text.replace(/@PageNo/g, String(i + 1)).replace(/@PagesTotal/g, String(pages.length)); if (!t.trim()) continue;
+      const d = document.createElement('div'); d.className = 'hf'; d.textContent = t;
+      if (it.center) { d.style.left = '0'; d.style.width = pg.w + 'px'; d.style.textAlign = 'center'; d.style.color = '#6b7280'; } else d.style.left = ((pg.ml || 0) + it.left) + 'px';
+      d.style.top = ((it.foot ? pg.h - (pg.mb || 96) : 0) + it.top) + 'px';
+      d.style.font = `${it.size}px ${fontStack(it.font || 'Tahoma')}`;
+      pp.appendChild(d);
+    }
+    book.appendChild(pp);
+  });
+  document.head.appendChild(css); document.body.appendChild(book); bookOn = true;
+  const title = document.title; document.title = (S.name || 'Document').replace(/\.mcdx$/i, '');
+  const done = () => { if (!bookOn) return; bookOn = false; book.remove(); css.remove(); document.title = title; sheet.classList.remove('printing'); setZoom(z0); };
+  window.addEventListener('afterprint', done, { once: true });
+  await new Promise(r => setTimeout(r, 300)); // images of the canvases
+  toast(L('Alege „Salvează ca PDF” în fereastra de tipărire.'), 5000);
+  try { window.print(); } catch (e) { done(); toast(L('Tipărirea nu merge aici; folosesc PDF-ul ca imagine.'), 4000); return exportPdf(); }
+  if (!globalThis.__holdBook) setTimeout(done, 1500); // browsers that print without a dialog event
+  return { pages: pages.length };
+}
 const incIn = document.createElement('input'); incIn.type = 'file'; incIn.accept = '.mcdx'; incIn.hidden = true; document.body.appendChild(incIn);
 function includeSheetPick() { closeEditor(true); incIn.value = ''; incIn.click(); }
 incIn.addEventListener('change', async () => {
@@ -1331,7 +1402,8 @@ incIn.addEventListener('change', async () => {
   toast(`${f.name} e inclus. Definițiile lui se pot folosi sub această linie.`, 4000);
 });
 $('#bSave').onclick = () => doSave();
-$('#bPdf').onclick = () => exportPdf();
+$('#bPdf').onclick = (ev) => ev.shiftKey ? exportPdf() : printPdf();
+window.addEventListener('keydown', ev => { if ((ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'p') { ev.preventDefault(); printPdf(); } });
 $('#bInc').onclick = () => includeSheetPick();
 $('#fileIn').onchange = ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) openFile(f); };
 $('#q').addEventListener('input', renderSide);
@@ -1706,7 +1778,8 @@ function drawIcon() {
         { label: 'Script JavaScript', click: () => newScript('js') },
         { label: 'Script Python', click: () => newScript('python') },
         { label: 'Include altă foaie…', click: () => includeSheetPick() },
-        { label: 'Exportă PDF', click: () => exportPdf() },
+        { label: 'Exportă PDF', click: () => printPdf() },
+        { label: 'Exportă PDF ca imagine', click: () => exportPdf() },
       ] },
       { label: 'Vizualizare', submenu: [
         { label: 'Mărește', accelerator: 'CmdOrCtrl+=', click: () => setZoom(S.zoom + 0.1) },

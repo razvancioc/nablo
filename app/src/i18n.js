@@ -46,7 +46,7 @@
     'Grafic XY': 'XY plot', 'Script JavaScript sau Python': 'JavaScript or Python script', 'Inserează imagine': 'Insert image',
     'Anulează (⌘Z)': 'Undo (⌘Z)', 'Refă (⇧⌘Z)': 'Redo (⇧⌘Z)', 'Document nou ': 'New document', 'Deschide .mcdx (⌘O)': 'Open .mcdx (⌘O)', 'Deschide': 'Open', 'Deschide…': 'Open…',
     'Include altă foaie (.mcdx)': 'Include another sheet (.mcdx)', 'Include altă foaie': 'Include another sheet', 'Include altă foaie…': 'Include another sheet…',
-    'Exportă PDF': 'Export PDF', 'Exportă variabilele în Excel': 'Export variables to Excel', 'Export Excel': 'Export Excel', 'Salvează .mcdx (⌘S)': 'Save .mcdx (⌘S)',
+    'Exportă PDF': 'Export PDF', 'Exportă PDF ca imagine': 'Export PDF as image', 'Alege „Salvează ca PDF” în fereastra de tipărire.': 'Choose “Save as PDF” in the print window.', 'Tipărirea nu merge aici; folosesc PDF-ul ca imagine.': 'Printing is not available here; making the PDF as an image.', 'Exportă variabilele în Excel': 'Export variables to Excel', 'Export Excel': 'Export Excel', 'Salvează .mcdx (⌘S)': 'Save .mcdx (⌘S)',
     'Inspector': 'Inspector', 'Bară laterală': 'Sidebar', 'Instalează pe Mac': 'Install on Mac', 'Deschide aplicația': 'Open the app',
     'Fișier': 'File', 'Inserează': 'Insert', 'Imagine…': 'Image…', 'Script JavaScript': 'JavaScript script', 'Script Python': 'Python script', 'Mărime reală': 'Actual size',
     'Editor calcul': 'Math editor', 'Expresie ': 'Expression', 'definește': 'define', 'egal (ecuație)': 'equals (equation)', 'program': 'program',

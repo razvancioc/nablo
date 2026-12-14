@@ -1,0 +1,12 @@
+const { chromium } = require('/home/user/mcdx-app/node_modules/playwright-core');const path=require('path'),fs=require('fs');
+const R='/home/user/mcdx-app';const K=path.join(R,'node_modules/katex/dist'),J=path.join(R,'node_modules/jszip/dist/jszip.min.js');
+(async()=>{const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
+const p=await b.newPage({viewport:{width:1400,height:1000}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
+await p.route('https://cdnjs.cloudflare.com/**',r=>{const u=r.request().url();let f=u.includes('jszip')?J:u.includes('KaTeX')?path.join(K,u.split('/0.16.11/')[1]):null;f&&fs.existsSync(f)?r.fulfill({path:f}):r.abort()});
+await p.goto('file://'+R+'/dist/index.html');await p.waitForTimeout(800);
+await p.evaluate(()=>localStorage.setItem('calcul.lang','ro'));
+await p.setInputFiles('#fileIn',process.argv[2]);await p.waitForTimeout(4000);
+const r=await p.evaluate(async()=>{globalThis.__holdBook=true;window.print=()=>{};return await CalcApp.print();});
+console.log(r);await p.waitForTimeout(800);
+await p.pdf({path:process.argv[3],preferCSSPageSize:true,printBackground:true});
+console.log(errs.join('\n')||'no errors');await b.close();})();
