@@ -74,6 +74,19 @@ function mathTex(m) {
   if (a.t === 'symeval') return MC.toTex(a.e, ctx) + '\\rightarrow' + (res.error ? '\\color{#e0301e}{?}' : res.sym ? `\\color{#0a5bd6}{${MC.toTex(res.sym, ctx)}}` : '');
   return MC.toTex(a, ctx);
 }
+// fonts named in files, with look-alikes that ship on a Mac (or Linux, for tests)
+function fontStack(f) {
+  const n = String(f).replace(/\s+CE$/i, '').replace(/["';]/g, '');
+  const alt = { 'Times New Roman': "Times, 'Liberation Serif', serif", Arial: "Helvetica, 'Liberation Sans', sans-serif", Calibri: "Carlito, 'Helvetica Neue', sans-serif", Cambria: 'Caladea, Georgia, serif', Tahoma: "Verdana, 'DejaVu Sans', sans-serif", 'Segoe UI': "-apple-system, 'Helvetica Neue', sans-serif" }[n] || 'sans-serif';
+  return `'${n}', ${alt}`;
+}
+function textBoxStyle(r) {
+  const a = r.text && r.text.attrs; if (!a || !a.FontFamily) return '';
+  const st = [`font-family:${fontStack(a.FontFamily)}`];
+  if (+a.FontSize) st.push(`font-size:${+a.FontSize}px`);
+  st.push(`font-weight:${a.FontWeight === 'Bold' ? 700 : 400}`, `font-style:${a.FontStyle === 'Italic' ? 'italic' : 'normal'}`);
+  return st.join(';');
+}
 function textHtml(r) {
   const t = r.text;
   const at = t.inline.map((x, k) => ({ k, ...MC.locate(t.paras, x.pos) }));
@@ -87,9 +100,10 @@ function textHtml(r) {
       let s = escH(txt).replace(/\n/g, '<br>');
       const st = [];
       if (run.size) st.push(`font-size:${run.size}px`);
+      if (run.ff) st.push(`font-family:${fontStack(run.ff)}`);
       if (run.color && /^#[0-9a-f]{8}$/i.test(run.color)) st.push(`color:#${run.color.slice(3)}`);
       if (run.b) s = `<b>${s}</b>`; if (run.i) s = `<i>${s}</i>`; if (run.u) s = `<u>${s}</u>`;
-      return st.length ? `<span data-size="${run.size || ''}" data-color="${escH(run.color || '')}" style="${st.join(';')}">${s}</span>` : s;
+      return st.length ? `<span data-size="${run.size || ''}" data-ff="${escH(run.ff || '')}" data-color="${escH(run.color || '')}" style="${st.join(';')}">${s}</span>` : s;
     };
     for (const run of p.runs) {
       let txt = run.text, off = 0;
@@ -101,7 +115,11 @@ function textHtml(r) {
       h += runHtml(run, txt); ci += run.text.length;
     }
     while (atoms.length) h += atom(atoms.shift());
-    return `<p${p.align && p.align !== 'Left' ? ` style="text-align:${p.align.toLowerCase()}"` : ''}>${h || '<br>'}</p>`;
+    const ps = [];
+    if (p.align && p.align !== 'Left') ps.push(`text-align:${p.align.toLowerCase()}`);
+    if (p.indent) ps.push(`text-indent:${p.indent}px`);
+    if (p.margin) ps.push(`margin:${p.margin[1]}px ${p.margin[2]}px ${p.margin[3]}px ${p.margin[0]}px`);
+    return `<p${ps.length ? ` style="${ps.join(';')}"` : ''}${p.indent ? ` data-indent="${p.indent}"` : ''}${p.margin ? ` data-margin="${p.margin.join(',')}"` : ''}>${h || '<br>'}</p>`;
   }).join('');
 }
 function renderRegion(r) {
@@ -144,7 +162,7 @@ function renderRegion(r) {
     if (!(S.editing && S.editing.r === r)) {
       el.style.width = (r.width || r.w || 240) + 'px';
       const h = textHtml(r);
-      if (el._html !== h) { el._html = h; el.innerHTML = `<div class="tx">${h}</div><span class="grip"></span>`; }
+      if (el._html !== h) { el._html = h; el.innerHTML = `<div class="tx" style="${textBoxStyle(r)}">${h}</div><span class="grip"></span>`; }
     }
     const err = r.text.inline.some(x => x.math.result && x.math.result.error && x.math.ast.t === 'eval');
     el.classList.toggle('err', err);
@@ -749,6 +767,7 @@ function readTextDom(tx) {
       if (tn === 'I' || tn === 'EM' || e.style.fontStyle === 'italic') st.i = true;
       if (tn === 'U' || /underline/.test(e.style.textDecoration)) st.u = true;
       if (e.dataset && e.dataset.size && !st.size) st.size = parseFloat(e.dataset.size);
+      if (e.dataset && e.dataset.ff && !st.ff) st.ff = e.dataset.ff;
       if (e.dataset && e.dataset.color && !st.color) st.color = e.dataset.color;
     }
     return st;
@@ -760,7 +779,7 @@ function readTextDom(tx) {
       if (c.classList.contains('inl')) { if (!cur) newPara(); cur.runs.push({ atom: +c.dataset.k }); continue; }
       if (c.classList.contains('grip') || c.classList.contains('msg')) continue;
       if (c.tagName === 'BR') { if (!cur) newPara(); if (c.nextSibling || (c.parentElement && c.parentElement !== tx && c.parentElement.lastChild !== c)) cur.runs.push({ text: '\n', ...styleOf(c) }); continue; }
-      if (c.tagName === 'P' || c.tagName === 'DIV') { newPara(c.style.textAlign ? c.style.textAlign[0].toUpperCase() + c.style.textAlign.slice(1) : ''); walk(c); cur = null; continue; }
+      if (c.tagName === 'P' || c.tagName === 'DIV') { newPara(c.style.textAlign ? c.style.textAlign[0].toUpperCase() + c.style.textAlign.slice(1) : ''); if (c.dataset.indent) cur.indent = +c.dataset.indent; if (c.dataset.margin) cur.margin = c.dataset.margin.split(',').map(Number); walk(c); cur = null; continue; }
       walk(c);
     }
   };
@@ -768,7 +787,7 @@ function readTextDom(tx) {
   if (!paras.length) newPara();
   // merge runs, place atoms
   const atoms = [];
-  const same = (a, b) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.u === !!b.u && (a.size || 0) === (b.size || 0) && (a.color || '') === (b.color || '');
+  const same = (a, b) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.u === !!b.u && (a.size || 0) === (b.size || 0) && (a.ff || '') === (b.ff || '') && (a.color || '') === (b.color || '');
   paras.forEach((p, pi) => {
     const out = [];
     for (const r of p.runs) {
@@ -1123,6 +1142,20 @@ function textImg(str, px, color, align, w) {
   const g = c.getContext('2d'); g.scale(k, k); g.font = `${px}px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif`; g.fillStyle = color; g.textBaseline = 'middle'; g.textAlign = align;
   g.fillText(str, align === 'right' ? w : align === 'center' ? w / 2 : 0, px * 0.8); return c.toDataURL('image/png');
 }
+// a page cut that falls through a line of a long text moves up to the gap above that line
+function lineSafe(end, y) {
+  const sr = sheet.getBoundingClientRect(), z = S.zoom || 1, rng = document.createRange();
+  for (const el of sheet.querySelectorAll(':scope > .rg.text')) {
+    if (!(el.offsetTop < end && el.offsetTop + el.offsetHeight > end)) continue;
+    rng.selectNodeContents(el);
+    for (let k = 0; k < 3; k++) {
+      const hit = [...rng.getClientRects()].filter(r => r.height > 0 && r.height < 48 * z).map(r => [(r.top - sr.top) / z, (r.bottom - sr.top) / z]).filter(([t, b]) => t < end - 1 && b > end + 1);
+      if (!hit.length) break;
+      const nt = Math.min(...hit.map(h => h[0])) - 1; if (nt <= y + 20) break; end = nt;
+    }
+  }
+  return end;
+}
 function paginate(pagePx) {
   const els = [...sheet.querySelectorAll(':scope > .rg')].map(e => ({ a: e.offsetTop, b: e.offsetTop + e.offsetHeight, pb: e.classList.contains('pagebreak') })).filter(e => e.b > e.a);
   if (!els.length) return [];
@@ -1133,6 +1166,7 @@ function paginate(pagePx) {
     const pb = els.filter(e => e.pb && e.a > y + 20 && e.a < end).sort((p, q) => p.a - q.a)[0];
     if (pb) { end = pb.a; next = pb.b; }
     else if (end < maxB) for (let k = 0; k < 80; k++) { const cut = els.find(e => e.a < end && e.b > end && e.a > y + 20 && e.b - e.a < pagePx * 0.9); if (!cut) break; end = cut.a - 6; }
+    if (!pb && end < maxB) end = lineSafe(end, y);
     pages.push([y, end]); y = next != null ? next : end;
   }
   return pages;
@@ -1154,9 +1188,10 @@ async function rasterSlice(y0, y1, W, k) {
     const re = /\S+/g; let m;
     while ((m = re.exec(t))) {
       rng.setStart(node, m.index); rng.setEnd(node, m.index + m[0].length);
-      const rs = rng.getClientRects();
+      // a word at the start of a wrapped line can also report an empty box at the end of the line above: ignore those
+      const rs = [...rng.getClientRects()].filter(r => r.width > 0.5);
       if (rs.length === 1) { const r = rs[0]; if (!vis(r)) continue; const d = g.measureText(m[0]).fontBoundingBoxDescent || r.height * 0.22; g.fillText(m[0], r.left - ox, r.bottom - oy - d); }
-      else for (let i = 0; i < m[0].length; i++) { rng.setStart(node, m.index + i); rng.setEnd(node, m.index + i + 1); const r = rng.getClientRects()[0]; if (!r || !vis(r)) continue; const d = g.measureText(m[0][i]).fontBoundingBoxDescent || r.height * 0.22; g.fillText(m[0][i], r.left - ox, r.bottom - oy - d); }
+      else for (let i = 0; i < m[0].length; i++) { rng.setStart(node, m.index + i); rng.setEnd(node, m.index + i + 1); const r = [...rng.getClientRects()].filter(q => q.width > 0.5).pop(); if (!r || !vis(r)) continue; const d = g.measureText(m[0][i]).fontBoundingBoxDescent || r.height * 0.22; g.fillText(m[0][i], r.left - ox, r.bottom - oy - d); }
     }
     if (underlined(node.parentElement)) { rng.selectNodeContents(node); g.fillStyle = cs.color; for (const r of rng.getClientRects()) if (vis(r)) g.fillRect(r.left - ox, r.bottom - oy - Math.max(1, r.height * 0.12), r.width, Math.max(0.8, parseFloat(cs.fontSize) / 16)); }
   }

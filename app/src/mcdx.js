@@ -197,23 +197,31 @@
     for (const p of kids(sec)) {
       if (p.localName !== 'Paragraph' && p.localName !== 'List') continue;
       const para = { runs: [], align: p.getAttribute('TextAlignment') || '' };
+      // paragraph layout as WPF has it: first-line indent and margins (left, top, right, bottom)
+      const ti = parseFloat(p.getAttribute('TextIndent')); if (ti) para.indent = ti;
+      const mg = (p.getAttribute('Margin') || '').split(',').map(parseFloat); if (mg.length === 4 && mg.every(isFinite) && mg.some(Boolean)) para.margin = mg;
+      const sty = (c, st) => {
+        const s2 = { ...st };
+        if (c.getAttribute('FontWeight') === 'Bold') s2.b = true; else if (c.getAttribute('FontWeight') === 'Normal') delete s2.b;
+        if (c.getAttribute('FontStyle') === 'Italic') s2.i = true; else if (c.getAttribute('FontStyle') === 'Normal') delete s2.i;
+        if (c.getAttribute('FontSize')) s2.size = parseFloat(c.getAttribute('FontSize'));
+        if (c.getAttribute('FontFamily')) s2.ff = c.getAttribute('FontFamily');
+        return s2;
+      };
       const walk = (n, st) => {
         for (const c of Array.from(n.childNodes)) {
           if (c.nodeType === 3) { if (c.nodeValue) para.runs.push({ text: c.nodeValue, ...st }); continue; }
           if (c.nodeType !== 1) continue;
           if (c.localName === 'LineBreak') { para.runs.push({ text: '\n', ...st }); continue; }
-          const s2 = { ...st };
-          if (c.getAttribute('FontWeight') === 'Bold') s2.b = true;
-          if (c.getAttribute('FontStyle') === 'Italic') s2.i = true;
+          const s2 = sty(c, st);
           if (c.localName === 'Bold') s2.b = true;
           if (c.localName === 'Italic') s2.i = true;
           if (c.localName === 'Underline' || /Underline/.test(c.getAttribute('TextDecorations') || '')) s2.u = true;
-          if (c.getAttribute('FontSize')) s2.size = parseFloat(c.getAttribute('FontSize'));
           const fg = c.getAttribute('Foreground'); if (fg && fg !== '#FF000000') s2.color = fg;
           walk(c, s2);
         }
       };
-      walk(p, {});
+      walk(p, sty(p, {}));
       paras.push(para);
     }
     const attrs = {};
@@ -232,10 +240,11 @@
         if (r.i) a.push('FontStyle="Italic"');
         if (r.u) a.push('TextDecorations="Underline"');
         if (r.size) a.push(`FontSize="${r.size}"`);
+        if (r.ff) a.push(`FontFamily="${esc(r.ff)}"`);
         if (xamlColor(r.color)) a.push(`Foreground="${r.color}"`);
         return parts.map((t, i) => (i ? '<LineBreak />' : '') + (t ? `<Run ${a.join(' ')}>${esc(t)}</Run>` : '')).join('');
       }).join('');
-      return `<Paragraph${p.align ? ` TextAlignment="${esc(p.align)}"` : ''}>${runs || '<Run></Run>'}</Paragraph>`;
+      return `<Paragraph${p.align ? ` TextAlignment="${esc(p.align)}"` : ''}${p.indent ? ` TextIndent="${p.indent}"` : ''}${p.margin ? ` Margin="${p.margin.join(',')}"` : ''}>${runs || '<Run></Run>'}</Paragraph>`;
     }).join('');
     return `<Section xmlns="${NS.xaml}" ${at}>${ps}</Section>`;
   }
@@ -353,6 +362,13 @@
     const regionsEl = kid(ws.documentElement, 'regions');
     const all = regionsEl ? kids(regionsEl).filter(e => e.localName === 'region') : [];
     for (const el of all) doc.regions.push(await readRegion(doc, el));
+    // A text block spans the page and never overlaps what is above it: push it (and everything after it) below
+    for (const blk of doc.regions.filter(r => r.kind === 'text' && r.el && kids(r.el)[0] && kids(r.el)[0].getAttribute('is-text-block') === 'true').sort((a, b) => a.top - b.top)) {
+      const above = doc.regions.filter(r => r !== blk && r.top < blk.top - 0.5 && r.top + (r.h || 0) > blk.top + 1);
+      if (!above.length) continue;
+      const d = Math.ceil((Math.max(...above.map(r => r.top + r.h)) - blk.top) / 9.6) * 9.6;
+      for (const r of doc.regions) if (r.top >= blk.top - 0.5) r.top += d;
+    }
     // regions this app stored in a form Mathcad can read (text / picture) plus their live definition
     const extFile = zip.file(EXT_PATH);
     if (extFile) {
