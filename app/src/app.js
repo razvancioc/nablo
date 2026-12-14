@@ -21,7 +21,7 @@ function tex(t, display) {
 
 // ---------------------------------------------------------------- state
 const S = { doc: null, name: 'Fără titlu', sel: null, editing: null, caret: null, zoom: 1, dirty: false, undo: [], redo: [], tab: 'vars', savePath: null };
-globalThis.CalcApp = { get doc() { return S.doc; }, pdf: () => exportPdf() };
+globalThis.CalcApp = { get doc() { return S.doc; }, pdf: () => exportPdf(), pages: () => { setZoom(1); return paginate(pagePxOf()); }, hf: () => headerFooter(S.doc.page), get PX() { return PX; } };
 const nodes = new Map(); // region -> element
 let uid = 0;
 const sheet = $('#sheet'), canvas = $('#canvas'), caretEl = $('#caret');
@@ -1159,6 +1159,16 @@ function textImg(str, px, color, align, w, font) {
   g.fillText(str, align === 'right' ? w : align === 'center' ? w / 2 : 0, px * 0.8); return c.toDataURL('image/png');
 }
 // a page cut that falls through a line of a long text moves up to the gap above that line
+function textLinesIn(a, b) {
+  if (b - a < 2) return false;
+  const sr = sheet.getBoundingClientRect(), z = S.zoom || 1, rng = document.createRange();
+  for (const el of sheet.querySelectorAll(':scope > .rg.text')) {
+    if (!(el.offsetTop < b && el.offsetTop + el.offsetHeight > a)) continue;
+    rng.selectNodeContents(el);
+    if ([...rng.getClientRects()].some(r => r.height > 0 && r.height < 48 * z && (r.bottom - sr.top) / z > a + 1 && (r.top - sr.top) / z < b - 1)) return true;
+  }
+  return false;
+}
 function lineSafe(end, y) {
   const sr = sheet.getBoundingClientRect(), z = S.zoom || 1, rng = document.createRange();
   for (const el of sheet.querySelectorAll(':scope > .rg.text')) {
@@ -1182,8 +1192,12 @@ function paginate(pagePx) {
   const pages = []; let y = PAD, base = PAD; // base: where the current page ends on Mathcad's fixed grid
   while (y < maxB - 2 && pages.length < 2000) {
     base += pagePx; let end = Math.min(base, y + pagePx), next = null;
-    const pb = els.filter(e => e.pb && e.a > y + 20 && e.a < end - 4).sort((p, q) => p.a - q.a)[0];
-    if (pb) { end = pb.a; next = pb.b; }
+    const pb = els.filter(e => e.pb && e.a > y + 20 && e.a < end + ((S.doc.page && S.doc.page.mb) || 96) * 0.4).sort((p, q) => p.a - q.a)[0];
+    if (pb) {
+      // a page break that lies over a long text: cut between lines and lose none of them
+      end = lineSafe(pb.a, y); next = lineSafe(pb.b, pb.a - 21);
+      if (textLinesIn(end, next)) next = end;
+    }
     else {
       // a small region crossing the cut goes whole to the next page; a long text breaks between lines
       // a region that only peeks past the cut stays on this page, reaching a little into the bottom margin
@@ -1194,7 +1208,8 @@ function paginate(pagePx) {
         const cut = els.find(e => e.a < end - 1 && e.b > Math.max(end, over) + 1 && e.a > y + 20 && e.b - e.a < pagePx * 0.5); if (!cut) break;
         if (cut.b - end <= tol) over = Math.max(over, cut.b); else { end = cut.a - 2; over = end; }
       }
-      if (over > end) end = over; else end = lineSafe(end, y);
+      if (over > end) end = over;
+      end = lineSafe(end, y); // never slice through a line of a long text
     }
     pages.push([y, end]);
     if (next != null) { y = next; base = next; } else y = end;
