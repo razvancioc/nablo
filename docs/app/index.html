@@ -3254,7 +3254,7 @@ MC.plotRenderer = plotPng;
   const EXACT = {
     'definește ·': 'defines ·', 'afișează ·': 'shows ·', 'alege unitatea ·': 'picks the unit ·', 'sau Ctrl+– indice · Ctrl+G literă grecească ·': 'or Ctrl+– subscript · Ctrl+G Greek letter ·',
     'funcție ·': 'function ·', 'matrice ·': 'matrix ·', 'interval ·': 'range ·', 'program ·': 'program ·', '· ⇧↵ rând nou': '· ⇧↵ new line', 'Caută': 'Search',
-    'Exemplu arbore': 'Shaft example', 'Clic ca să schimbi numele': 'Click to rename', 'scrie := ·': 'types := ·', 'α  următoarea literă devine grecească': 'α  next letter becomes Greek', 'Margini': 'Margins', 'Exact (mm)': 'Exact (mm)', 'Personalizat…': 'Custom…',
+    'Exemplu arbore': 'Shaft example', 'Pagina': 'Page', 'din': 'of', 'Clic ca să schimbi numele': 'Click to rename', 'scrie := ·': 'types := ·', 'α  următoarea literă devine grecească': 'α  next letter becomes Greek', 'Margini': 'Margins', 'Exact (mm)': 'Exact (mm)', 'Personalizat…': 'Custom…',
     'Normal (25,4 mm)': 'Normal (25.4 mm)', 'Îngust (12,7 mm)': 'Narrow (12.7 mm)', 'Moderat (19,1 / 25,4 mm)': 'Moderate (19.1 / 25.4 mm)', 'Lat (50,8 / 25,4 mm)': 'Wide (50.8 / 25.4 mm)', 'Limbă': 'Language',
     'Calcul': 'Math', 'Text': 'Text', 'Grafic': 'Plot', 'Imagine': 'Image', 'Script': 'Script',
     'Variabile': 'Variables', 'Cuprins': 'Outline', 'Istoric': 'History', 'Caută': 'Search',
@@ -3480,7 +3480,7 @@ function fontStack(f) {
   return `'${n}', ${alt}`;
 }
 function textBoxStyle(r) {
-  const a = r.text && r.text.attrs; if (!a || !a.FontFamily) return '';
+  const a = (r.text && r.text.attrs && r.text.attrs.FontFamily) ? r.text.attrs : { FontFamily: 'Tahoma', FontSize: '14.666666666666668' }; // Mathcad's default text style
   const st = [`font-family:${fontStack(a.FontFamily)}`];
   if (+a.FontSize) st.push(`font-size:${+a.FontSize}px`);
   st.push(`font-weight:${a.FontWeight === 'Bold' ? 700 : 400}`, `font-style:${a.FontStyle === 'Italic' ? 'italic' : 'normal'}`);
@@ -3757,7 +3757,7 @@ function recalc() { MC.calculate(S.doc); renderAll(); }
 // ---------------------------------------------------------------- sidebar
 // ---------------------------------------------------------------- page guides (workspace view)
 function pagePxOf() {
-  const pg = S.doc.page || { w: 880, h: 1122.5, mt: 72, mb: 72 };
+  const pg = S.doc.page || { w: 880, h: 1122.5, mt: 96, mb: 96 };
   return Math.max(200, pg.h - pg.mt - pg.mb);
 }
 let guideT = null;
@@ -4536,9 +4536,25 @@ async function saveBytes(fname, bytes, mime) {
   if (downloads) { try { await downloads.save({ filename: fname, data: bytes }); toast('Exportat ' + fname); return; } catch (e) { /* fall through */ } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: mime })); a.download = fname; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Exportat ' + fname);
 }
-function textImg(str, px, color, align, w) {
+// header.xml / footer.xml of a file from Mathcad: text fields with page numbers. null when the file has none.
+async function headerFooter(pg) {
+  const z = S.doc && S.doc.zip; if (!z || !z.file('mathcad/footer.xml') && !z.file('mathcad/header.xml')) return null;
+  const out = [];
+  for (const [part, foot] of [['mathcad/header.xml', false], ['mathcad/footer.xml', true]]) {
+    const f = z.file(part); if (!f) continue;
+    const d = new DOMParser().parseFromString(await f.async('string'), 'application/xml');
+    for (const rg of d.getElementsByTagNameNS('*', 'region')) {
+      const fd = rg.getElementsByTagNameNS('*', 'FlowDocument')[0];
+      const tpl = rg.getElementsByTagNameNS('*', 'pageNumber')[0];
+      let text = tpl ? tpl.getAttribute('template').replace(/_/g, ' ') : (fd ? fd.textContent : '');
+      out.push({ foot, text, top: +rg.getAttribute('top') || 0, left: +rg.getAttribute('left') || 0, w: +rg.getAttribute('actualWidth') || 100, size: fd && +fd.getAttribute('FontSize') || 14.67, font: fd ? fd.getAttribute('FontFamily') : '' });
+    }
+  }
+  void pg; return out;
+}
+function textImg(str, px, color, align, w, font) {
   const c = document.createElement('canvas'), k = 3; c.width = w * k; c.height = px * 1.6 * k;
-  const g = c.getContext('2d'); g.scale(k, k); g.font = `${px}px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif`; g.fillStyle = color; g.textBaseline = 'middle'; g.textAlign = align;
+  const g = c.getContext('2d'); g.scale(k, k); g.font = font ? `${px}px ${fontStack(font)}` : `${px}px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif`; g.fillStyle = color; g.textBaseline = 'middle'; g.textAlign = align;
   g.fillText(str, align === 'right' ? w : align === 'center' ? w / 2 : 0, px * 0.8); return c.toDataURL('image/png');
 }
 // a page cut that falls through a line of a long text moves up to the gap above that line
@@ -4555,18 +4571,32 @@ function lineSafe(end, y) {
   }
   return end;
 }
+// Pages as Mathcad cuts them: fixed heights (paper minus top and bottom margin) counted from the top of
+// the worksheet, so a file prints on the same pages here and there. A page break starts a new page;
+// a cut through a line of text moves up to the gap above that line.
 function paginate(pagePx) {
   const els = [...sheet.querySelectorAll(':scope > .rg')].map(e => ({ a: e.offsetTop, b: e.offsetTop + e.offsetHeight, pb: e.classList.contains('pagebreak') })).filter(e => e.b > e.a);
   if (!els.length) return [];
-  const minA = Math.max(0, Math.min(...els.map(e => e.a)) - 12), maxB = Math.max(...els.map(e => e.b)) + 12;
-  const pages = []; let y = minA;
-  while (y < maxB - 2) {
-    let end = Math.min(y + pagePx, maxB), next = null;
-    const pb = els.filter(e => e.pb && e.a > y + 20 && e.a < end).sort((p, q) => p.a - q.a)[0];
+  const maxB = Math.max(...els.map(e => e.b));
+  const pages = []; let y = PAD, base = PAD; // base: where the current page ends on Mathcad's fixed grid
+  while (y < maxB - 2 && pages.length < 2000) {
+    base += pagePx; let end = Math.min(base, y + pagePx), next = null;
+    const pb = els.filter(e => e.pb && e.a > y + 20 && e.a < end - 4).sort((p, q) => p.a - q.a)[0];
     if (pb) { end = pb.a; next = pb.b; }
-    else if (end < maxB) for (let k = 0; k < 80; k++) { const cut = els.find(e => e.a < end && e.b > end && e.a > y + 20 && e.b - e.a < pagePx * 0.9); if (!cut) break; end = cut.a - 6; }
-    if (!pb && end < maxB) end = lineSafe(end, y);
-    pages.push([y, end]); y = next != null ? next : end;
+    else {
+      // a small region crossing the cut goes whole to the next page; a long text breaks between lines
+      // a region that only peeks past the cut stays on this page, reaching a little into the bottom margin
+      // (this keeps Mathcad's page grid); a bigger one goes whole to the next page
+      const tol = ((S.doc.page && S.doc.page.mb) || 96) * 0.4;
+      let over = end;
+      for (let k = 0; k < 40; k++) {
+        const cut = els.find(e => e.a < end - 1 && e.b > Math.max(end, over) + 1 && e.a > y + 20 && e.b - e.a < pagePx * 0.5); if (!cut) break;
+        if (cut.b - end <= tol) over = Math.max(over, cut.b); else { end = cut.a - 2; over = end; }
+      }
+      if (over > end) end = over; else end = lineSafe(end, y);
+    }
+    pages.push([y, end]);
+    if (next != null) { y = next; base = next; } else y = end;
   }
   return pages;
 }
@@ -4639,10 +4669,11 @@ async function exportPdf() {
   } catch (e) { toast(e.message + '. Verifică legătura la internet.', 5000); return; }
   const z0 = S.zoom; setZoom(1); sheet.classList.add('printing');
   try {
-    const pg = S.doc.page || { w: 793.7, h: 1122.5, mt: 72, mb: 72 };
+    const pg = S.doc.page || { w: 793.7, h: 1122.5, mt: 96, mb: 96, ml: 64 };
     const W = parseFloat(sheet.style.width) || sheet.offsetWidth;
     const pw = pg.w * 0.75, ph = pg.h * 0.75, ratio = pw / W, pagePx = pagePxOf();
-    const top = Math.max(40, (pg.mt || 72) * ratio), bot = Math.max(36, (pg.mb || 72) * ratio);   // points
+    const top = (pg.mt || 96) * ratio, bot = (pg.mb || 96) * ratio;   // points: the content starts exactly at the top margin
+    const hf = await headerFooter(pg);
     const pages = paginate(pagePx);
     if (!pages.length) { toast('Foaia e goală'); return; }
     const pdf = new jspdf.jsPDF({ unit: 'pt', format: [pw, ph], orientation: pw > ph ? 'landscape' : 'portrait', compress: true });
@@ -4653,11 +4684,17 @@ async function exportPdf() {
       const cv = await rasterSlice(y0, y1, W, 2.2);
       if (i) pdf.addPage([pw, ph], pw > ph ? 'landscape' : 'portrait');
       pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, top, pw, (y1 - y0) * ratio, undefined, 'FAST');
-      const hw = pw - 72;
-      pdf.addImage(textImg(name, 9, '#6b7280', 'left', hw / 2), 'PNG', 36, 14, hw / 2, 9 * 1.6);
-      pdf.addImage(textImg(date, 9, '#6b7280', 'right', hw / 2), 'PNG', 36 + hw / 2, 14, hw / 2, 9 * 1.6);
-      pdf.setDrawColor(225); pdf.setLineWidth(0.5); pdf.line(36, top - 6, pw - 36, top - 6);
-      pdf.addImage(textImg(`Pagina ${i + 1} din ${pages.length}`, 9, '#6b7280', 'center', hw), 'PNG', 36, ph - bot + 10, hw, 9 * 1.6);
+      if (hf) { // the file's own header and footer, where Mathcad puts them
+        for (const it of hf) {
+          const txt = it.text.replace(/@PageNo/g, String(i + 1)).replace(/@PagesTotal/g, String(pages.length));
+          if (!txt.trim()) continue;
+          const wpx = Math.max(it.w, txt.length * it.size * 0.62), x = ((pg.ml || 0) + it.left) * ratio, y = (it.foot ? pg.h - (pg.mb || 96) : 0) * ratio + it.top * ratio;
+          pdf.addImage(textImg(txt, it.size, '#000000', 'left', wpx, it.font), 'PNG', x, y, wpx * ratio, it.size * 1.6 * ratio);
+        }
+      } else {
+        const hw = pw - 72; void date;
+        pdf.addImage(textImg(`${L('Pagina')} ${i + 1} ${L('din')} ${pages.length}`, 9, '#6b7280', 'center', hw), 'PNG', 36, ph - bot / 2 - 6, hw, 9 * 1.6);
+      }
     }
     const bytes = new Uint8Array(pdf.output('arraybuffer'));
     await saveBytes(name.replace(/\.mcdx$/i, '') + '.pdf', bytes, 'application/pdf');
@@ -4752,6 +4789,8 @@ async function restoreFiles() {
   if (got) recalc();
 }
 function applyPage(doc) {
+  // a new sheet uses what Mathcad gives a new worksheet: A4, 1 inch (96 px) margins all round
+  if (!doc.page) doc.page = { paper: 'A4', w: 793.7, h: 1122.5, ml: 96, mt: 96, mr: 96, mb: 96 };
   const pg = doc.page; PX = pg ? pg.ml : 64;
   const w = pg ? Math.round(pg.w) : 880;
   sheet.style.width = w + 'px'; fileBar.style.maxWidth = w + 'px';
